@@ -1,0 +1,38 @@
+name: Build OK PAY APK
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: |
+          mkdir -p /tmp/okpay_lib
+          cp -r lib/. /tmp/okpay_lib/
+          cp pubspec.yaml /tmp/pubspec.yaml
+          if [ -d assets ]; then cp -r assets /tmp/okpay_assets; fi
+      - run: flutter create . --platforms=android
+      - run: |
+          rm -rf lib/*
+          cp -r /tmp/okpay_lib/. lib/
+          cp /tmp/pubspec.yaml pubspec.yaml
+          if [ -d /tmp/okpay_assets ]; then rm -rf assets && cp -r /tmp/okpay_assets assets; fi
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          tag = "<meta-data android:name=\"io.flutter.embedding.android.EnableImpeller\" android:value=\"false\" />"
+          if "EnableImpeller" not in s:
+              s = s.replace("</application>", f"    {tag}\n    </application>")
+              open(p, "w").write(s)
+          '
+      - run: flutter pub get
+      - run: flutter build apk --release --target-platform android-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ok-pay-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
